@@ -92,3 +92,14 @@ func NewDetachStorageCommandForTest(new NewEntityDetacherCloserFunc, store jujuc
 	cmd.newEntityDetacherCloser = new
 	return modelcmd.Wrap(cmd)
 }
+
+// NewApplicationStorageCommandForTest constructs an application-storage
+// command backed by the supplied API factory and client store.
+func NewApplicationStorageCommandForTest(
+	newAPI func(ctx context.Context) (ApplicationStorageAPI, error),
+	store jujuclient.ClientStore,
+) modelcmd.ModelCommand {
+	c := &applicationStorageCommand{newAPIFunc: newAPI}
+	c.SetClientStore(store)
+	return modelcmd.Wrap(c)
+}

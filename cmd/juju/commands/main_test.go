@@ -212,6 +212,7 @@ var commandNames = []string{
 	"add-storage",
 	"add-unit",
 	"add-user",
+	"application-storage",
 	"attach-resource",
 	"attach-storage",
 	"autoload-credentials",
