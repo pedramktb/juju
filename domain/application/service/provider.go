@@ -170,6 +170,46 @@ func (s *ProviderService) GetApplicationStorageDirectiveByName(
 	)
 }
 
+// UpdateApplicationStorageDirectiveSize sets the size of a single storage
+// directive on an application's current charm. The directive's pool and count
+// are unchanged, and existing unit storage is not affected. The size may not be
+// decreased or set below the charm's minimum. Setting the current size is a
+// no-op.
+//
+// The following errors may be expected:
+// - [coreerrors.NotValid] when the application UUID or size is not valid.
+// - [corestorage.InvalidStorageName] when the storage name is not valid.
+// - [applicationerrors.ApplicationNotFound] when the application does not
+// exist.
+// - [applicationerrors.ApplicationNotAlive] when the application is dying.
+// - [applicationerrors.ApplicationIsDead] when the application is dead.
+// - [applicationerrors.StorageNameNotSupported] when no storage directive
+// exists for the named storage on the application.
+// - [applicationerrors.StorageDirectiveSizeBelowCharmMinimum] when the size is
+// less than the charm's minimum size.
+// - [applicationerrors.StorageDirectiveSizeDecrease] when the size is less
+// than the current size.
+func (s *ProviderService) UpdateApplicationStorageDirectiveSize(
+	ctx context.Context,
+	appUUID coreapplication.UUID,
+	storageName corestorage.Name,
+	sizeMiB uint64,
+) error {
+	ctx, span := trace.Start(ctx, trace.NameFromFunc())
+	defer span.End()
+
+	if err := appUUID.Validate(); err != nil {
+		return errors.Errorf("application UUID: %w", err)
+	}
+	if err := storageName.Validate(); err != nil {
+		return errors.Capture(err)
+	}
+
+	return s.storageService.UpdateApplicationStorageDirectiveSize(
+		ctx, appUUID, storageName, sizeMiB,
+	)
+}
+
 // CreateIAASApplication creates the specified IAAS application and units if
 // required, returning an error satisfying
 // [applicationerrors.ApplicationAlreadyExists] if the application already

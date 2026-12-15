@@ -149,6 +149,64 @@ func (s *Service) GetApplicationStorageDirectiveInfoByName(
 	return makeApplicationStorageDirective(directive), nil
 }
 
+// UpdateApplicationStorageDirectiveSize sets the size of a single storage
+// directive on an application's current charm. The directive's pool and count
+// are unchanged, and existing unit storage is not affected. The size may not be
+// decreased or set below the charm's minimum. Setting the current size is a
+// no-op.
+//
+// The following errors may be expected:
+// - [coreerrors.NotValid] when the application UUID or size is not valid.
+// - [corestorage.InvalidStorageName] when the storage name is not valid.
+// - [applicationerrors.ApplicationNotFound] when the application does not
+// exist.
+// - [applicationerrors.ApplicationNotAlive] when the application is dying.
+// - [applicationerrors.ApplicationIsDead] when the application is dead.
+// - [applicationerrors.StorageNameNotSupported] when no storage directive
+// exists for the named storage on the application.
+// - [applicationerrors.StorageDirectiveSizeBelowCharmMinimum] when the size is
+// less than the charm's minimum size.
+// - [applicationerrors.StorageDirectiveSizeDecrease] when the size is less
+// than the current size.
+func (s *Service) UpdateApplicationStorageDirectiveSize(
+	ctx context.Context,
+	appUUID coreapplication.UUID,
+	storageName corestorage.Name,
+	sizeMiB uint64,
+) error {
+	ctx, span := trace.Start(ctx, trace.NameFromFunc())
+	defer span.End()
+
+	if err := appUUID.Validate(); err != nil {
+		return errors.Errorf("application UUID: %w", err)
+	}
+	if err := storageName.Validate(); err != nil {
+		return errors.Capture(err)
+	}
+	if sizeMiB == 0 {
+		return errors.New(
+			"storage directive size must be greater than zero",
+		).Add(coreerrors.NotValid)
+	}
+	if sizeMiB > math.MaxInt64 {
+		return errors.Errorf(
+			"storage directive size %d MiB exceeds the maximum of %d MiB",
+			sizeMiB, math.MaxInt64,
+		).Add(coreerrors.NotValid)
+	}
+
+	err := s.st.UpdateApplicationStorageDirectiveSize(
+		ctx, appUUID.String(), storageName.String(), sizeMiB,
+	)
+	if err != nil {
+		return errors.Errorf(
+			"updating storage directive %q size for application %q: %w",
+			storageName, appUUID, err,
+		)
+	}
+	return nil
+}
+
 // makeApplicationStorageDirective converts a storage directive read from state
 // into its domain representation.
 func makeApplicationStorageDirective(

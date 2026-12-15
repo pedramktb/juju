@@ -3776,3 +3776,36 @@ func (s *providerServiceSuite) TestGetApplicationStorageDirectiveByName(c *tc.C)
 	c.Assert(err, tc.ErrorIsNil)
 	c.Check(got, tc.DeepEquals, expected)
 }
+
+func (s *providerServiceSuite) TestUpdateApplicationStorageDirectiveSizeInvalid(c *tc.C) {
+	ctrl := s.setupMocks(c)
+	defer ctrl.Finish()
+
+	appUUID := tc.Must(c, coreapplication.NewUUID)
+
+	err := s.service.UpdateApplicationStorageDirectiveSize(
+		c.Context(), "invalid", "pgdata", 1024,
+	)
+	c.Check(err, tc.ErrorIs, coreerrors.NotValid)
+
+	err = s.service.UpdateApplicationStorageDirectiveSize(
+		c.Context(), appUUID, "pgdata/0", 1024,
+	)
+	c.Check(err, tc.ErrorIs, corestorage.InvalidStorageName)
+}
+
+func (s *providerServiceSuite) TestUpdateApplicationStorageDirectiveSize(c *tc.C) {
+	ctrl := s.setupMocks(c)
+	defer ctrl.Finish()
+
+	appUUID := tc.Must(c, coreapplication.NewUUID)
+
+	s.storageService.EXPECT().UpdateApplicationStorageDirectiveSize(
+		gomock.Any(), appUUID, corestorage.Name("pgdata"), uint64(4096),
+	).Return(applicationerrors.StorageDirectiveSizeDecrease)
+
+	err := s.service.UpdateApplicationStorageDirectiveSize(
+		c.Context(), appUUID, "pgdata", 4096,
+	)
+	c.Check(err, tc.ErrorIs, applicationerrors.StorageDirectiveSizeDecrease)
+}

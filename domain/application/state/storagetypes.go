@@ -163,6 +163,23 @@ type applicationStorageDirectiveByNameInput struct {
 	StorageName     string `db:"storage_name"`
 }
 
+// applicationStorageDirectiveSize is used to retrieve the size of an
+// application storage directive and its charm minimum before updating it.
+type applicationStorageDirectiveSize struct {
+	CharmUUID      string `db:"charm_uuid"`
+	SizeMiB        uint64 `db:"size_mib"`
+	MinimumSizeMiB uint64 `db:"minimum_size_mib"`
+}
+
+// updateApplicationStorageDirectiveSize is the input for updating the size of
+// an application storage directive.
+type updateApplicationStorageDirectiveSize struct {
+	ApplicationUUID string `db:"application_uuid"`
+	CharmUUID       string `db:"charm_uuid"`
+	StorageName     string `db:"storage_name"`
+	SizeMiB         uint64 `db:"size_mib"`
+}
+
 // storageDirective represents either a storage directive from a unit in the
 // model or an application.
 type storageDirective struct {

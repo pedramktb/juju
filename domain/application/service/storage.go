@@ -54,6 +54,32 @@ type StorageService interface {
 		storageName corestorage.Name,
 	) (application.ApplicationStorageDirective, error)
 
+	// UpdateApplicationStorageDirectiveSize sets the size of a single storage
+	// directive on an application's current charm. The directive's pool and
+	// count are unchanged, and existing unit storage is not affected. The size
+	// may not be decreased or set below the charm's minimum. Setting the
+	// current size is a no-op.
+	//
+	// The following errors may be expected:
+	// - [coreerrors.NotValid] when the application UUID or size is not valid.
+	// - [corestorage.InvalidStorageName] when the storage name is not valid.
+	// - [applicationerrors.ApplicationNotFound] when the application does not
+	// exist.
+	// - [applicationerrors.ApplicationNotAlive] when the application is dying.
+	// - [applicationerrors.ApplicationIsDead] when the application is dead.
+	// - [applicationerrors.StorageNameNotSupported] when no storage directive
+	// exists for the named storage on the application.
+	// - [applicationerrors.StorageDirectiveSizeBelowCharmMinimum] when the
+	// size is less than the charm's minimum size.
+	// - [applicationerrors.StorageDirectiveSizeDecrease] when the size is
+	// less than the current size.
+	UpdateApplicationStorageDirectiveSize(
+		ctx context.Context,
+		appUUID coreapplication.UUID,
+		storageName corestorage.Name,
+		sizeMiB uint64,
+	) error
+
 	// GetApplicationStorageDirectives returns the storage directives and
 	// associated charm storage metadata set for an application's current charm.
 	// If the application does not have any storage directives set then an empty

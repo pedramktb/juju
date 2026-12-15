@@ -84,6 +84,29 @@ type State interface {
 		storageName string,
 	) (internal.ApplicationStorageDirective, error)
 
+	// UpdateApplicationStorageDirectiveSize sets the size of a single storage
+	// directive on an alive application's current charm. The size may not be
+	// decreased or set below the charm's minimum. Setting the current size is
+	// a no-op.
+	//
+	// The following errors may be expected:
+	// - [applicationerrors.ApplicationNotFound] when the application does not
+	// exist.
+	// - [applicationerrors.ApplicationNotAlive] when the application is dying.
+	// - [applicationerrors.ApplicationIsDead] when the application is dead.
+	// - [applicationerrors.StorageNameNotSupported] when the application has
+	// no storage directive for the storage name.
+	// - [applicationerrors.StorageDirectiveSizeBelowCharmMinimum] when the
+	// size is less than the charm's minimum size.
+	// - [applicationerrors.StorageDirectiveSizeDecrease] when the size is less
+	// than the current size.
+	UpdateApplicationStorageDirectiveSize(
+		ctx context.Context,
+		appUUID string,
+		storageName string,
+		sizeMiB uint64,
+	) error
+
 	// GetApplicationStorageDirectives returns the storage directives and
 	// associated charm storage metadata set for an application's current charm.
 	// If the application does not have any storage directives set then an empty

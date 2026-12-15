@@ -459,6 +459,212 @@ VALUES (?, ?, 'database', ?, 99999, 7)`,
 	c.Check(fsCount, tc.Equals, 0)
 }
 
+func (s *applicationStateSuite) TestUpdateApplicationStorageDirectiveSize(c *tc.C) {
+	ctx := c.Context()
+
+	dbPoolUUID := s.createStoragePool(c, "db-pool", "ebs")
+	logsPoolUUID := s.createStoragePool(c, "logs-pool", "rootfs")
+
+	chStorage := []charm.Storage{{
+		Name: "database",
+		Type: "block",
+	}, {
+		Name: "logs",
+		Type: "filesystem",
+	}}
+	directives := []domainstorage.DirectiveArg{{
+		Name:     "database",
+		PoolUUID: dbPoolUUID,
+		Size:     1024,
+		Count:    2,
+	}, {
+		Name:     "logs",
+		PoolUUID: logsPoolUUID,
+		Size:     512,
+		Count:    0,
+	}}
+
+	appName := "app-update-size"
+	appUUID, _, err := s.state.CreateIAASApplication(
+		ctx,
+		appName,
+		s.addIAASApplicationArgForStorage(c, appName, chStorage, directives),
+		nil,
+	)
+	c.Assert(err, tc.ErrorIsNil)
+
+	var charmUUID string
+	err = s.DB().QueryRowContext(
+		ctx, `SELECT charm_uuid FROM application WHERE uuid = ?`, appUUID,
+	).Scan(&charmUUID)
+	c.Assert(err, tc.ErrorIsNil)
+
+	// A unit's copy of the directive must not change.
+	unitUUID := tc.Must(c, coreunit.NewUUID)
+	netNodeUUID := tc.Must(c, domainnetwork.NewNetNodeUUID)
+	_, err = s.DB().ExecContext(ctx, `INSERT INTO net_node (uuid) VALUES (?)`, netNodeUUID)
+	c.Assert(err, tc.ErrorIsNil)
+	_, err = s.DB().ExecContext(ctx, `
+INSERT INTO unit (uuid, name, application_uuid, life_id, charm_uuid, net_node_uuid)
+VALUES (?, ?, ?, ?, ?, ?)`,
+		unitUUID, appName+"/0", appUUID, int(life.Alive), charmUUID, netNodeUUID,
+	)
+	c.Assert(err, tc.ErrorIsNil)
+	_, err = s.DB().ExecContext(ctx, `
+INSERT INTO unit_storage_directive (unit_uuid, charm_uuid, storage_name, storage_pool_uuid, size_mib, count)
+VALUES (?, ?, 'logs', ?, 512, 0)`,
+		unitUUID, charmUUID, logsPoolUUID,
+	)
+	c.Assert(err, tc.ErrorIsNil)
+
+	// A directive for another charm on the same application must not change.
+	otherAppArg := s.addIAASApplicationArgForStorage(c, "other-charm", chStorage, nil)
+	otherCharmID, _, err := s.state.AddCharm(
+		ctx, otherAppArg.Charm, otherAppArg.CharmDownloadInfo, false,
+	)
+	c.Assert(err, tc.ErrorIsNil)
+	_, err = s.DB().ExecContext(ctx, `
+INSERT INTO application_storage_directive (application_uuid, charm_uuid, storage_name, storage_pool_uuid, size_mib, count)
+VALUES (?, ?, 'logs', ?, 512, 0)`,
+		appUUID, otherCharmID, logsPoolUUID,
+	)
+	c.Assert(err, tc.ErrorIsNil)
+
+	err = s.state.UpdateApplicationStorageDirectiveSize(
+		ctx, appUUID.String(), "logs", 2048,
+	)
+	c.Assert(err, tc.ErrorIsNil)
+
+	// Updating to the same size is a no-op.
+	err = s.state.UpdateApplicationStorageDirectiveSize(
+		ctx, appUUID.String(), "logs", 2048,
+	)
+	c.Assert(err, tc.ErrorIsNil)
+
+	got, err := s.state.GetApplicationStorageDirectivesInfo(ctx, appUUID.String())
+	c.Assert(err, tc.ErrorIsNil)
+	c.Check(got, tc.DeepEquals, []internal.ApplicationStorageDirective{{
+		Name:     "database",
+		PoolUUID: dbPoolUUID.String(),
+		PoolName: "db-pool",
+		SizeMiB:  1024,
+		Count:    2,
+	}, {
+		Name:     "logs",
+		PoolUUID: logsPoolUUID.String(),
+		PoolName: "logs-pool",
+		SizeMiB:  2048,
+		Count:    0,
+	}})
+
+	var unitSize, otherCharmSize int
+	err = s.DB().QueryRowContext(ctx, `
+SELECT size_mib FROM unit_storage_directive WHERE unit_uuid = ?`, unitUUID,
+	).Scan(&unitSize)
+	c.Assert(err, tc.ErrorIsNil)
+	c.Check(unitSize, tc.Equals, 512)
+	err = s.DB().QueryRowContext(ctx, `
+SELECT size_mib FROM application_storage_directive WHERE charm_uuid = ?`, otherCharmID,
+	).Scan(&otherCharmSize)
+	c.Assert(err, tc.ErrorIsNil)
+	c.Check(otherCharmSize, tc.Equals, 512)
+}
+
+func (s *applicationStateSuite) TestUpdateApplicationStorageDirectiveSizeErrors(c *tc.C) {
+	ctx := c.Context()
+
+	poolUUID := s.createStoragePool(c, "pool", "ebs")
+	chStorage := []charm.Storage{{
+		Name:        "database",
+		Type:        "block",
+		MinimumSize: 1024,
+	}}
+	directives := []domainstorage.DirectiveArg{{
+		Name:     "database",
+		PoolUUID: poolUUID,
+		Size:     2048,
+		Count:    1,
+	}}
+
+	appName := "app-update-size-errors"
+	appUUID, _, err := s.state.CreateIAASApplication(
+		ctx,
+		appName,
+		s.addIAASApplicationArgForStorage(c, appName, chStorage, directives),
+		nil,
+	)
+	c.Assert(err, tc.ErrorIsNil)
+
+	err = s.state.UpdateApplicationStorageDirectiveSize(
+		ctx, appUUID.String(), "database", 512,
+	)
+	c.Check(err, tc.ErrorIs, applicationerrors.StorageDirectiveSizeBelowCharmMinimum)
+
+	err = s.state.UpdateApplicationStorageDirectiveSize(
+		ctx, appUUID.String(), "database", 1536,
+	)
+	c.Check(err, tc.ErrorIs, applicationerrors.StorageDirectiveSizeDecrease)
+
+	err = s.state.UpdateApplicationStorageDirectiveSize(
+		ctx, appUUID.String(), "unknown", 4096,
+	)
+	c.Check(err, tc.ErrorIs, applicationerrors.StorageNameNotSupported)
+
+	err = s.state.UpdateApplicationStorageDirectiveSize(
+		ctx, tc.Must(c, coreapplication.NewUUID).String(), "database", 4096,
+	)
+	c.Check(err, tc.ErrorIs, applicationerrors.ApplicationNotFound)
+
+	got, err := s.state.GetApplicationStorageDirectiveInfoByName(
+		ctx, appUUID.String(), "database",
+	)
+	c.Assert(err, tc.ErrorIsNil)
+	c.Check(got.SizeMiB, tc.Equals, uint64(2048))
+}
+
+func (s *applicationStateSuite) TestUpdateApplicationStorageDirectiveSizeNotAlive(c *tc.C) {
+	ctx := c.Context()
+
+	poolUUID := s.createStoragePool(c, "pool", "ebs")
+	chStorage := []charm.Storage{{
+		Name: "database",
+		Type: "block",
+	}}
+	directives := []domainstorage.DirectiveArg{{
+		Name:     "database",
+		PoolUUID: poolUUID,
+		Size:     1024,
+		Count:    1,
+	}}
+
+	appName := "app-update-size-not-alive"
+	appUUID, _, err := s.state.CreateIAASApplication(
+		ctx,
+		appName,
+		s.addIAASApplicationArgForStorage(c, appName, chStorage, directives),
+		nil,
+	)
+	c.Assert(err, tc.ErrorIsNil)
+
+	_, err = s.DB().ExecContext(ctx,
+		`UPDATE application SET life_id = ? WHERE uuid = ?`, int(life.Dying), appUUID,
+	)
+	c.Assert(err, tc.ErrorIsNil)
+	err = s.state.UpdateApplicationStorageDirectiveSize(
+		ctx, appUUID.String(), "database", 2048,
+	)
+	c.Check(err, tc.ErrorIs, applicationerrors.ApplicationNotAlive)
+
+	_, err = s.DB().ExecContext(ctx,
+		`UPDATE application SET life_id = ? WHERE uuid = ?`, int(life.Dead), appUUID,
+	)
+	c.Assert(err, tc.ErrorIsNil)
+	err = s.state.UpdateApplicationStorageDirectiveSize(
+		ctx, appUUID.String(), "database", 2048,
+	)
+	c.Check(err, tc.ErrorIs, applicationerrors.ApplicationIsDead)
+}
+
 // TestCreateApplicationWithResources tests creation of an application with
 // specified resources.
 // It verifies that the charm_resource table is populated, alongside the

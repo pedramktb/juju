@@ -4,6 +4,7 @@
 package storage
 
 import (
+	"math"
 	"testing"
 
 	"github.com/canonical/gomock/gomock"
@@ -346,6 +347,66 @@ func (s *directiveSuite) TestGetApplicationStorageDirectiveInfoByName(c *tc.C) {
 		SizeMiB:  512,
 		Count:    0,
 	})
+}
+
+func (s *directiveSuite) TestUpdateApplicationStorageDirectiveSize(c *tc.C) {
+	defer s.setupMocks(c.T).Finish()
+
+	ctx := c.Context()
+	svc := NewService(s.state, s.poolProvider, loggertesting.WrapCheckLog(c))
+
+	appUUID := tc.Must(c, coreapplication.NewUUID)
+
+	s.state.EXPECT().UpdateApplicationStorageDirectiveSize(
+		gomock.Any(), appUUID.String(), "data", uint64(math.MaxInt64),
+	).Return(nil)
+	err := svc.UpdateApplicationStorageDirectiveSize(
+		ctx, appUUID, "data", math.MaxInt64,
+	)
+	c.Check(err, tc.ErrorIsNil)
+}
+
+func (s *directiveSuite) TestUpdateApplicationStorageDirectiveSizeInvalid(c *tc.C) {
+	defer s.setupMocks(c.T).Finish()
+
+	ctx := c.Context()
+	svc := NewService(s.state, s.poolProvider, loggertesting.WrapCheckLog(c))
+
+	appUUID := tc.Must(c, coreapplication.NewUUID)
+
+	err := svc.UpdateApplicationStorageDirectiveSize(ctx, "invalid", "data", 1024)
+	c.Check(err, tc.ErrorIs, coreerrors.NotValid)
+
+	err = svc.UpdateApplicationStorageDirectiveSize(ctx, appUUID, "data/0", 1024)
+	c.Check(err, tc.ErrorIs, corestorage.InvalidStorageName)
+
+	err = svc.UpdateApplicationStorageDirectiveSize(ctx, appUUID, "data", 0)
+	c.Check(err, tc.ErrorIs, coreerrors.NotValid)
+
+	err = svc.UpdateApplicationStorageDirectiveSize(
+		ctx, appUUID, "data", math.MaxInt64+1,
+	)
+	c.Check(err, tc.ErrorIs, coreerrors.NotValid)
+}
+
+func (s *directiveSuite) TestUpdateApplicationStorageDirectiveSizeStateError(c *tc.C) {
+	defer s.setupMocks(c.T).Finish()
+
+	ctx := c.Context()
+	svc := NewService(s.state, s.poolProvider, loggertesting.WrapCheckLog(c))
+
+	appUUID := tc.Must(c, coreapplication.NewUUID)
+
+	s.state.EXPECT().UpdateApplicationStorageDirectiveSize(
+		gomock.Any(), appUUID.String(), "data", uint64(1024),
+	).Return(applicationerrors.StorageDirectiveSizeDecrease)
+	err := svc.UpdateApplicationStorageDirectiveSize(ctx, appUUID, "data", 1024)
+	c.Check(err, tc.ErrorIs, applicationerrors.StorageDirectiveSizeDecrease)
+	c.Check(
+		err,
+		tc.ErrorMatches,
+		`updating storage directive "data" size for application "`+appUUID.String()+`": .*`,
+	)
 }
 
 // TestValidateApplicationStorageDirectiveOverridesExceedMax tests that when a

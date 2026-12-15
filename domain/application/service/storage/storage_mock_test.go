@@ -86,6 +86,7 @@ type MockStateMockRecorder struct {
 	getUnitOwnedStorageInstancesExpects             []*gomock.Call2_3[context.Context, unit.UUID, []storage0.StorageInstanceInfoForAttach, []storage0.StorageAttachmentComposition, error]
 	getUnitStorageDirectiveByNameExpects            []*gomock.Call3_2[context.Context, unit.UUID, string, internal.StorageDirective, error]
 	getUnitStorageDirectivesExpects                 []*gomock.Call2_2[context.Context, unit.UUID, []internal.StorageDirective, error]
+	updateApplicationStorageDirectiveSizeExpects    []*gomock.Call4_1[context.Context, string, string, uint64, error]
 }
 
 // NewMockState creates a new mock instance.
@@ -333,3 +334,21 @@ func (mr *MockStateMockRecorder) GetUnitStorageDirectives(arg0, arg1 any) *MockS
 
 // MockStateGetUnitStorageDirectivesCall is the typed call wrapper for GetUnitStorageDirectives.
 type MockStateGetUnitStorageDirectivesCall = gomock.Call2_2[context.Context, unit.UUID, []internal.StorageDirective, error]
+
+// UpdateApplicationStorageDirectiveSize mocks base method.
+func (m *MockState) UpdateApplicationStorageDirectiveSize(ctx context.Context, appUUID, storageName string, sizeMiB uint64) error {
+	m.ctrl.T.Helper()
+	return gomock.Dispatch4_1(&m.recorder.updateApplicationStorageDirectiveSizeExpects, m.ctrl, m, "UpdateApplicationStorageDirectiveSize", ctx, appUUID, storageName, sizeMiB)
+}
+
+// UpdateApplicationStorageDirectiveSize indicates an expected call of UpdateApplicationStorageDirectiveSize.
+func (mr *MockStateMockRecorder) UpdateApplicationStorageDirectiveSize(ctx, appUUID, storageName, sizeMiB any) *MockStateUpdateApplicationStorageDirectiveSizeCall {
+	mr.mock.ctrl.T.Helper()
+	call := gomock.NewCall4_1[context.Context, string, string, uint64, error](mr.mock.ctrl.T, mr.mock, "UpdateApplicationStorageDirectiveSize", gomock.EnsureMatcher(ctx), gomock.EnsureMatcher(appUUID), gomock.EnsureMatcher(storageName), gomock.EnsureMatcher(sizeMiB))
+	mr.updateApplicationStorageDirectiveSizeExpects = append(mr.updateApplicationStorageDirectiveSizeExpects, call)
+	mr.mock.ctrl.Track(call.Call)
+	return call
+}
+
+// MockStateUpdateApplicationStorageDirectiveSizeCall is the typed call wrapper for UpdateApplicationStorageDirectiveSize.
+type MockStateUpdateApplicationStorageDirectiveSizeCall = gomock.Call4_1[context.Context, string, string, uint64, error]

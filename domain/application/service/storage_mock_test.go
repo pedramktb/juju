@@ -47,6 +47,7 @@ type MockStorageServiceMockRecorder struct {
 	makeUnitAddStorageArgsExpects                        []*gomock.Call4_2[context.Context, unit.UUID, uint32, internal.StorageDirective, storage1.UnitAddStorageArg, error]
 	makeUnitStorageArgsExpects                           []*gomock.Call5_2[context.Context, network.NetNodeUUID, []internal.StorageDirective, []internal.StorageInstanceComposition, []storage1.StorageAttachmentComposition, storage1.CreateUnitStorageArg, error]
 	reconcileStorageDirectivesAgainstCharmStorageExpects []*gomock.Call3_3[context.Context, []internal.StorageDirective, map[string]charm.Storage, []storage1.DirectiveArg, []storage1.DirectiveArg, error]
+	updateApplicationStorageDirectiveSizeExpects         []*gomock.Call4_1[context.Context, application.UUID, storage.Name, uint64, error]
 	validateApplicationStorageDirectiveOverridesExpects  []*gomock.Call3_1[context.Context, map[string]internal.CharmStorageDefinitionForValidation, map[string]storage0.StorageDirectiveOverride, error]
 	validateCharmStorageExpects                          []*gomock.Call2_1[context.Context, map[string]charm.Storage, error]
 }
@@ -278,6 +279,24 @@ func (mr *MockStorageServiceMockRecorder) ReconcileStorageDirectivesAgainstCharm
 
 // MockStorageServiceReconcileStorageDirectivesAgainstCharmStorageCall is the typed call wrapper for ReconcileStorageDirectivesAgainstCharmStorage.
 type MockStorageServiceReconcileStorageDirectivesAgainstCharmStorageCall = gomock.Call3_3[context.Context, []internal.StorageDirective, map[string]charm.Storage, []storage1.DirectiveArg, []storage1.DirectiveArg, error]
+
+// UpdateApplicationStorageDirectiveSize mocks base method.
+func (m *MockStorageService) UpdateApplicationStorageDirectiveSize(ctx context.Context, appUUID application.UUID, storageName storage.Name, sizeMiB uint64) error {
+	m.ctrl.T.Helper()
+	return gomock.Dispatch4_1(&m.recorder.updateApplicationStorageDirectiveSizeExpects, m.ctrl, m, "UpdateApplicationStorageDirectiveSize", ctx, appUUID, storageName, sizeMiB)
+}
+
+// UpdateApplicationStorageDirectiveSize indicates an expected call of UpdateApplicationStorageDirectiveSize.
+func (mr *MockStorageServiceMockRecorder) UpdateApplicationStorageDirectiveSize(ctx, appUUID, storageName, sizeMiB any) *MockStorageServiceUpdateApplicationStorageDirectiveSizeCall {
+	mr.mock.ctrl.T.Helper()
+	call := gomock.NewCall4_1[context.Context, application.UUID, storage.Name, uint64, error](mr.mock.ctrl.T, mr.mock, "UpdateApplicationStorageDirectiveSize", gomock.EnsureMatcher(ctx), gomock.EnsureMatcher(appUUID), gomock.EnsureMatcher(storageName), gomock.EnsureMatcher(sizeMiB))
+	mr.updateApplicationStorageDirectiveSizeExpects = append(mr.updateApplicationStorageDirectiveSizeExpects, call)
+	mr.mock.ctrl.Track(call.Call)
+	return call
+}
+
+// MockStorageServiceUpdateApplicationStorageDirectiveSizeCall is the typed call wrapper for UpdateApplicationStorageDirectiveSize.
+type MockStorageServiceUpdateApplicationStorageDirectiveSizeCall = gomock.Call4_1[context.Context, application.UUID, storage.Name, uint64, error]
 
 // ValidateApplicationStorageDirectiveOverrides mocks base method.
 func (m *MockStorageService) ValidateApplicationStorageDirectiveOverrides(ctx context.Context, charmStorageDefs map[string]internal.CharmStorageDefinitionForValidation, overrides map[string]storage0.StorageDirectiveOverride) error {

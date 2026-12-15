@@ -392,6 +392,19 @@ const (
 	StorageInstanceAttachMachineOwnerMismatch = errors.ConstError(
 		"storage instance owning machine does not match unit machine",
 	)
+
+	// StorageDirectiveSizeDecrease describes an error that occurs when an
+	// application storage directive's size would be decreased.
+	StorageDirectiveSizeDecrease = errors.ConstError(
+		"storage directive size cannot be decreased",
+	)
+
+	// StorageDirectiveSizeBelowCharmMinimum describes an error that occurs
+	// when an application storage directive's size would be less than the
+	// minimum required by the charm's storage definition.
+	StorageDirectiveSizeBelowCharmMinimum = errors.ConstError(
+		"storage directive size is below charm minimum",
+	)
 )
 
 // StorageCountLimitExceeded describes an error that occurs when an operation

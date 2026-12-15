@@ -163,6 +163,111 @@ AND    asd.storage_name = $applicationStorageDirectiveByNameInput.storage_name
 	return decodeApplicationStorageDirective(row), nil
 }
 
+// UpdateApplicationStorageDirectiveSize sets the size of a single storage
+// directive on an alive application's current charm. The size may not be
+// decreased or set below the charm's minimum. Setting the current size is a
+// no-op.
+//
+// The following errors may be expected:
+// - [applicationerrors.ApplicationNotFound] when the application does not
+// exist.
+// - [applicationerrors.ApplicationNotAlive] when the application is dying.
+// - [applicationerrors.ApplicationIsDead] when the application is dead.
+// - [applicationerrors.StorageNameNotSupported] when the application has no
+// storage directive for the storage name.
+// - [applicationerrors.StorageDirectiveSizeBelowCharmMinimum] when the size
+// is less than the charm's minimum size.
+// - [applicationerrors.StorageDirectiveSizeDecrease] when the size is less
+// than the current size.
+func (st *State) UpdateApplicationStorageDirectiveSize(
+	ctx context.Context,
+	appUUID, storageName string,
+	sizeMiB uint64,
+) error {
+	db, err := st.DB(ctx)
+	if err != nil {
+		return errors.Capture(err)
+	}
+
+	input := applicationStorageDirectiveByNameInput{
+		ApplicationUUID: appUUID,
+		StorageName:     storageName,
+	}
+
+	selectStmt, err := st.Prepare(`
+SELECT asd.charm_uuid AS &applicationStorageDirectiveSize.charm_uuid,
+       asd.size_mib AS &applicationStorageDirectiveSize.size_mib,
+       COALESCE(cs.minimum_size_mib, 0) AS &applicationStorageDirectiveSize.minimum_size_mib
+FROM   application AS a
+JOIN   application_storage_directive AS asd
+       ON asd.application_uuid = a.uuid
+       AND asd.charm_uuid = a.charm_uuid
+JOIN   charm_storage AS cs
+       ON cs.charm_uuid = asd.charm_uuid
+       AND cs.name = asd.storage_name
+WHERE  a.uuid = $applicationStorageDirectiveByNameInput.application_uuid
+AND    asd.storage_name = $applicationStorageDirectiveByNameInput.storage_name
+`,
+		input, applicationStorageDirectiveSize{},
+	)
+	if err != nil {
+		return errors.Capture(err)
+	}
+
+	updateStmt, err := st.Prepare(`
+UPDATE application_storage_directive
+SET    size_mib = $updateApplicationStorageDirectiveSize.size_mib
+WHERE  application_uuid = $updateApplicationStorageDirectiveSize.application_uuid
+AND    charm_uuid = $updateApplicationStorageDirectiveSize.charm_uuid
+AND    storage_name = $updateApplicationStorageDirectiveSize.storage_name
+`,
+		updateApplicationStorageDirectiveSize{},
+	)
+	if err != nil {
+		return errors.Capture(err)
+	}
+
+	return db.Txn(ctx, func(ctx context.Context, tx *sqlair.TX) error {
+		if err := st.checkApplicationAlive(ctx, tx, appUUID); err != nil {
+			return errors.Capture(err)
+		}
+
+		var current applicationStorageDirectiveSize
+		err := tx.Query(ctx, selectStmt, input).Get(&current)
+		if errors.Is(err, sqlair.ErrNoRows) {
+			return applicationerrors.StorageNameNotSupported
+		} else if err != nil {
+			return errors.Errorf("getting storage directive: %w", err)
+		}
+
+		switch {
+		case sizeMiB < current.MinimumSizeMiB:
+			return errors.Errorf(
+				"size %d MiB is less than the charm minimum of %d MiB",
+				sizeMiB, current.MinimumSizeMiB,
+			).Add(applicationerrors.StorageDirectiveSizeBelowCharmMinimum)
+		case sizeMiB < current.SizeMiB:
+			return errors.Errorf(
+				"size %d MiB is less than the current size of %d MiB",
+				sizeMiB, current.SizeMiB,
+			).Add(applicationerrors.StorageDirectiveSizeDecrease)
+		case sizeMiB == current.SizeMiB:
+			return nil
+		}
+
+		err = tx.Query(ctx, updateStmt, updateApplicationStorageDirectiveSize{
+			ApplicationUUID: appUUID,
+			CharmUUID:       current.CharmUUID,
+			StorageName:     storageName,
+			SizeMiB:         sizeMiB,
+		}).Run()
+		if err != nil {
+			return errors.Errorf("updating storage directive size: %w", err)
+		}
+		return nil
+	})
+}
+
 func decodeApplicationStorageDirective(
 	row applicationStorageDirectiveRow,
 ) internal.ApplicationStorageDirective {
